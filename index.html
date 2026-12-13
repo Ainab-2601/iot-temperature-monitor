@@ -1,0 +1,246 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>IoT Temperature Monitoring</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #0f172a;
+  color: white;
+}
+
+header {
+  background: #1e293b;
+  padding: 30px 15px;
+  text-align: center;
+}
+
+header h1 {
+  margin: 0;
+  color: #38bdf8;
+}
+
+.container {
+  max-width: 950px;
+  margin: 35px auto;
+  padding: 15px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 20px;
+}
+
+.card, .chart {
+  background: #1e293b;
+  padding: 25px;
+  border-radius: 15px;
+  margin-bottom: 20px;
+}
+
+.card {
+  text-align: center;
+}
+
+.card h2 {
+  color: #94a3b8;
+}
+
+.value {
+  font-size: 42px;
+  font-weight: bold;
+}
+
+.temp {
+  color: #fb923c;
+}
+
+.hum {
+  color: #38bdf8;
+}
+
+.status {
+  text-align: center;
+  padding: 15px;
+  color: #94a3b8;
+}
+
+footer {
+  text-align: center;
+  padding: 20px;
+  color: #94a3b8;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>IoT Monitoring Dashboard</h1>
+  <p>ESP32 + DHT22 Temperature and Humidity System</p>
+</header>
+
+<div class="container">
+
+  <div class="cards">
+
+    <div class="card">
+      <h2>Temperature</h2>
+      <div class="value temp" id="temperature">-- °C</div>
+    </div>
+
+    <div class="card">
+      <h2>Humidity</h2>
+      <div class="value hum" id="humidity">-- %</div>
+    </div>
+
+  </div>
+
+  <div class="chart">
+    <h2>Temperature History</h2>
+    <canvas id="tempChart"></canvas>
+  </div>
+
+  <div class="chart">
+    <h2>Humidity History</h2>
+    <canvas id="humChart"></canvas>
+  </div>
+
+  <div class="status" id="status">
+    Waiting for sensor data...
+  </div>
+
+</div>
+
+<footer>
+  IoT Temperature Monitoring Project
+</footer>
+
+<script>
+
+// REPLACE THIS WITH YOUR RENDER SERVER URL
+const SERVER_URL = "https://YOUR-RENDER-URL.onrender.com";
+
+let labels = [];
+let temperatures = [];
+let humidities = [];
+
+const tempChart = new Chart(
+  document.getElementById("tempChart"),
+  {
+    type: "line",
+    data: {
+      labels: labels,
+      datasets: [{
+        label: "Temperature (°C)",
+        data: temperatures,
+        borderColor: "#fb923c",
+        tension: 0.3
+      }]
+    },
+    options: {
+      responsive: true
+    }
+  }
+);
+
+const humChart = new Chart(
+  document.getElementById("humChart"),
+  {
+    type: "line",
+    data: {
+      labels: labels,
+      datasets: [{
+        label: "Humidity (%)",
+        data: humidities,
+        borderColor: "#38bdf8",
+        tension: 0.3
+      }]
+    },
+    options: {
+      responsive: true
+    }
+  }
+);
+
+async function updateDashboard() {
+
+  const status = document.getElementById("status");
+
+  try {
+
+    const response = await fetch(SERVER_URL + "/data");
+
+    if (!response.ok) {
+      throw new Error("Server unavailable");
+    }
+
+    const data = await response.json();
+
+    if (data.temperature === null ||
+        data.humidity === null ||
+        !data.lastUpdated) {
+      status.innerText = "Waiting for ESP32 sensor readings...";
+      return;
+    }
+
+    document.getElementById("temperature").innerText =
+      Number(data.temperature).toFixed(1) + " °C";
+
+    document.getElementById("humidity").innerText =
+      Number(data.humidity).toFixed(1) + " %";
+
+    const readingTime = new Date(data.lastUpdated);
+
+    if (Date.now() - readingTime.getTime() > 60000) {
+      status.innerText = "Sensor offline - last reading: " +
+        readingTime.toLocaleTimeString();
+    } else {
+      status.innerText = "Sensor online - Last update: " +
+        readingTime.toLocaleTimeString();
+    }
+
+    // Avoid adding the same reading repeatedly
+    if (labels.length === 0 ||
+        labels[labels.length - 1] !== data.lastUpdated) {
+
+      labels.push(readingTime.toLocaleTimeString());
+      temperatures.push(Number(data.temperature));
+      humidities.push(Number(data.humidity));
+
+      if (labels.length > 30) {
+        labels.shift();
+        temperatures.shift();
+        humidities.shift();
+      }
+
+      tempChart.update();
+      humChart.update();
+    }
+
+  } catch (error) {
+    status.innerText = "Cannot connect to monitoring server.";
+    console.error(error);
+  }
+}
+
+updateDashboard();
+setInterval(updateDashboard, 5000);
+
+</script>
+
+</body>
+</html>
